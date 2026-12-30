@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { auth, db } from './firebase';
 import { api, type UserProfile } from './lib/api';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import {
   LayoutDashboard, Users, BookOpen, GraduationCap, Settings, Search, Plus,
   Filter, FileText, ChevronRight, MoreVertical, Upload, Lock, Mail, EyeOff,
@@ -1063,38 +1063,59 @@ function GamesPage({ nav, t }: { nav: (s: Screen) => void; t: (k: string) => str
 }
 
 function QuizSelect({ nav, t, onStartQuiz }: { nav: (s: Screen) => void; t: (k: string) => string; onStartQuiz: (subject: QuizSubject) => void }) {
+  const [progress, setProgress] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, user => {
+      if (!user) return;
+      getDocs(collection(db, 'users', user.uid, 'progress'))
+        .then(snap => {
+          const map: Record<string, number> = {};
+          snap.forEach(d => { map[d.id] = d.data().stars ?? 0; });
+          setProgress(map);
+        })
+        .catch(error => console.error('Unable to load quiz progress:', error));
+    });
+    return unsubscribe;
+  }, []);
+
+  const quizzes = [
+    { title: 'Maths Week 3 Quiz', subject: 'Mathematics', subjectKey: 'math', emoji: '🧮', questions: 10, time: '10 min', color: 'border-orange-200 bg-orange-50' },
+    { title: 'English Alphabet Quiz', subject: 'English Alphabet', subjectKey: 'english', emoji: '🔤', questions: 3, time: '3 min', color: 'border-cyan-200 bg-cyan-50' },
+    { title: 'Sinhala Vowels Quiz', subject: 'Sinhala', subjectKey: 'sinhala', emoji: '📝', questions: 12, time: '12 min', color: 'border-purple-200 bg-purple-50' },
+    { title: 'Sri Lanka General Knowledge', subject: 'Gen. Knowledge', subjectKey: 'gk', emoji: '🌍', questions: 15, time: '15 min', color: 'border-green-200 bg-green-50' },
+  ];
+
   return (
     <div className="max-w-5xl mx-auto px-4 md:px-6 py-8">
       <h1 className="text-3xl font-extrabold text-slate-900 mb-2">{t('quizzes')} ✅</h1>
       <p className="text-slate-500 mb-8">Test your knowledge and earn stars!</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {[
-          { title: 'Maths Week 3 Quiz', subject: 'Mathematics', subjectKey: 'math', emoji: '🧮', questions: 10, time: '10 min', stars: 3, color: 'border-orange-200 bg-orange-50' },
-          { title: 'English Alphabet Quiz', subject: 'English Alphabet', subjectKey: 'english', emoji: '🔤', questions: 3, time: '3 min', stars: 0, color: 'border-cyan-200 bg-cyan-50' },
-          { title: 'Sinhala Vowels Quiz', subject: 'Sinhala', subjectKey: 'sinhala', emoji: '📝', questions: 12, time: '12 min', stars: 0, color: 'border-purple-200 bg-purple-50' },
-          { title: 'Sri Lanka General Knowledge', subject: 'Gen. Knowledge', subjectKey: 'gk', emoji: '🌍', questions: 15, time: '15 min', stars: 0, color: 'border-green-200 bg-green-50' },
-        ].map((q, i) => (
-          <div key={i} className={`rounded-2xl border-2 p-5 ${q.color}`}>
-            <div className="flex items-start gap-4 mb-4">
-              <span className="text-4xl">{q.emoji}</span>
-              <div className="flex-1">
-                <h3 className="font-extrabold text-slate-900">{q.title}</h3>
-                <p className="text-slate-500 text-sm">{q.subject}</p>
+        {quizzes.map((q, i) => {
+          const stars = progress[q.subjectKey] ?? 0;
+          return (
+            <div key={i} className={`rounded-2xl border-2 p-5 ${q.color}`}>
+              <div className="flex items-start gap-4 mb-4">
+                <span className="text-4xl">{q.emoji}</span>
+                <div className="flex-1">
+                  <h3 className="font-extrabold text-slate-900">{q.title}</h3>
+                  <p className="text-slate-500 text-sm">{q.subject}</p>
+                </div>
+                <div className="flex gap-0.5">
+                  {[1, 2, 3].map(s => <Star key={s} className={`w-4 h-4 ${s <= stars ? 'fill-yellow-400 text-yellow-400' : 'text-slate-200'}`} />)}
+                </div>
               </div>
-              <div className="flex gap-0.5">
-                {[1, 2, 3].map(s => <Star key={s} className={`w-4 h-4 ${s <= q.stars ? 'fill-yellow-400 text-yellow-400' : 'text-slate-200'}`} />)}
+              <div className="flex items-center gap-4 text-xs font-bold text-slate-500 mb-4">
+                <span>📋 {q.questions} questions</span>
+                <span>⏱ {q.time}</span>
+                {stars > 0 && <span className="text-green-600">✅ Attempted</span>}
               </div>
+              <button onClick={() => onStartQuiz(q.subjectKey as QuizSubject)} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3 rounded-xl transition-colors">
+                {stars > 0 ? 'Retake Quiz' : 'Start Quiz'} →
+              </button>
             </div>
-            <div className="flex items-center gap-4 text-xs font-bold text-slate-500 mb-4">
-              <span>📋 {q.questions} questions</span>
-              <span>⏱ {q.time}</span>
-              {q.stars > 0 && <span className="text-green-600">✅ Attempted</span>}
-            </div>
-            <button onClick={() => onStartQuiz(q.subjectKey as QuizSubject)} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3 rounded-xl transition-colors">
-              {q.stars > 0 ? 'Retake Quiz' : 'Start Quiz'} →
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -1150,26 +1171,38 @@ function QuizPlay({ nav, onFinish, subject }: { nav: (s: Screen) => void; onFini
     }
   };
 
+  const finishQuiz = async (finalScore: number) => {
+    const pct = finalScore / quizQuestions.length;
+    const stars = pct >= 0.8 ? 3 : pct >= 0.5 ? 2 : 1;
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      try {
+        await setDoc(doc(db, 'users', uid, 'progress', subject), {
+          stars,
+          score: finalScore,
+          total: quizQuestions.length,
+          completedAt: new Date().toISOString(),
+        }, { merge: true });
+      } catch (error) {
+        console.error('Unable to save quiz progress:', error);
+      }
+    }
+    onFinish?.(finalScore);
+  };
+
   const handlePrimaryAction = () => {
     if (selected === null) return;
 
     if (!submitted) {
-      const isCorrect = selected === q.correct;
-      const nextScore = isCorrect ? score + 1 : score;
+      if (selected === q.correct) setScore(s => s + 1);
       setSubmitted(true);
-      if (isCorrect) {
-        setScore(s => s + 1);
-      }
-      if (qIdx === quizQuestions.length - 1) {
-        onFinish?.(nextScore);
-      }
       return;
     }
 
     if (qIdx < quizQuestions.length - 1) {
       handleNext();
     } else {
-      onFinish?.(score);
+      finishQuiz(score);
     }
   };
 
