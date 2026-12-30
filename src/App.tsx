@@ -1123,9 +1123,9 @@ function QuizSelect({ nav, t, onStartQuiz }: { nav: (s: Screen) => void; t: (k: 
 
 const QUIZ_QUESTIONS: Record<QuizSubject, QuizQuestion[]> = {
   math: [
-    { q: 'What is 5 + 3?', options: ['6', '7', '8', '9'], correct: 1, hint: 'Count on your fingers! 5 fingers, then 3 more.' },
+    { q: 'What is 5 + 3?', options: ['6', '7', '8', '9'], correct: 2, hint: 'Count on your fingers! 5 fingers, then 3 more.' },
     { q: 'Which number comes after 9?', options: ['8', '10', '11', '7'], correct: 1, hint: 'Think of the number line! 1, 2, 3... 🔢' },
-    { q: 'What is 10 - 4?', options: ['5', '6', '7', '8'], correct: 2, hint: 'Start at 10, count back 4 steps. 🤚' },
+    { q: 'What is 10 - 4?', options: ['5', '6', '7', '8'], correct: 1, hint: 'Start at 10, count back 4 steps. 🤚' },
   ],
   english: [
     { q: 'Which of these is a vowel?', options: ['B', 'E', 'K', 'T'], correct: 1 },
