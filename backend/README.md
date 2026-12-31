@@ -176,6 +176,21 @@ Body: `{ "role": "teacher" }`
 - Returns `403` if an admin tries to change their own role to anything other than `admin`.
 - The user must refresh their ID token to receive the new role.
 
+### `GET /api/admin/metrics`
+
+Admin only. Returns account counts from Firebase Authentication.
+
+Example response:
+
+```json
+{ "users": 12, "active": 11 }
+```
+
+- `users`: the total number of accounts.
+- `active`: the accounts that are not disabled.
+
+The API reads accounts from Firebase in pages of 1000, so the counts include every account, however many there are. Returns `401` without a valid token and `403` for users who are not admins.
+
 ### `POST /api/quizzes`
 
 Admin only. Creates a multiple-choice question in the `quiz_questions` collection.
