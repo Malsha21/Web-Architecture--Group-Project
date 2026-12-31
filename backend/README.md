@@ -29,6 +29,42 @@ Express API for the EduLanka learning platform. Firebase Authentication remains 
 
 The API runs at `http://localhost:3000` by default. Never commit service-account JSON or `.env` files.
 
+## Create the first admin
+
+Only an admin can change other users' roles (`PATCH /api/users/:uid/role`), so the very first admin cannot be created through the API. It is created once, from a trusted computer that has the Firebase service-account credentials.
+
+1. Set up the backend first (see **Local setup**) so that `npm run dev` starts without errors.
+2. Register a normal account in the app. Note the email address you used.
+3. In a terminal, go to the backend folder and run the script with that email:
+
+   ```powershell
+   cd backend
+   node scripts/make-admin.js your-email@example.com
+   ```
+
+   You should see:
+
+   ```text
+   your-email@example.com (uid ...) now has the admin role.
+   Firestore profile updated.
+   The user must sign out and sign in again to receive the new role.
+   ```
+
+4. Sign out of the app and sign in again. The role is stored in the sign-in token, so it only changes after a new sign-in.
+5. Check that it worked: the admin dashboard opens and the users list loads.
+
+Troubleshooting:
+
+- `No account found for ...`: register in the app first, and check the email spelling.
+- `Could not load Firebase credentials` or `No Firebase credentials`: finish step 4 of **Local setup** (credentials).
+- Running the script twice is safe. If the user is already an admin it says so and changes nothing else.
+
+Notes:
+
+- Anyone who has the service-account key can make themselves an admin. Never share the key or commit it to Git.
+- After the first admin exists, use the admin dashboard (User Management) or `PATCH /api/users/:uid/role` to change other roles.
+- An admin cannot remove their own admin role. To change it, ask another admin, or run this script for a different user.
+
 ## Environment variables
 
 | Variable | Default | Purpose |
@@ -45,6 +81,7 @@ The API runs at `http://localhost:3000` by default. Never commit service-account
 - `npm start` - start normally.
 - `npm run check` - check the source files for syntax errors.
 - `npm test` - run the automated API tests.
+- `node scripts/make-admin.js <email>` - make an existing user an admin (see **Create the first admin**).
 
 ## Tests
 
@@ -57,11 +94,13 @@ The tests use Node's built-in test runner (`node --test`), so no extra packages 
 - the health endpoint (`200`)
 - requests without a token, with a wrong header, or with an invalid token (`401`)
 - signed-in users with the wrong role or no role (`403`)
-- an admin trying to remove their own admin role (`403`)
+- an admin changing another user's role (other claims are kept and the Firestore profile is updated)
+- an admin trying to remove their own admin role (`403`), and an admin keeping their own admin role (`200`)
+- non-admins trying to change roles (`403`), and requests without a token (`401`)
 - invalid `role`, `limit` and `fields` values (`400`)
 - unknown routes (`404`)
 
-The tests are in `tests/api.test.js`.
+The tests are in `tests/api.test.js` and `tests/role-change.test.js`.
 
 ## Security
 
@@ -165,4 +204,4 @@ const response = await fetch('http://localhost:3000/api/users/me', {
 });
 ```
 
-Roles must be assigned by the trusted Admin SDK endpoint or a server-side process. Do not trust a role sent by the browser for authorization.
+Roles must be assigned by the trusted Admin SDK endpoint or a server-side process. Do not trust a role sent by the browser for authorization. The very first admin is created with the script described in **Create the first admin**.
