@@ -2880,6 +2880,13 @@ function AdminUsers() {
   const [isLoading, setIsLoading] = useState(true);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
+  // Edit & Delete state
+  const [editingUser, setEditingUser] = useState<AdminUserRow | null>(null);
+  const [editForm, setEditForm] = useState({ name: '', grade: '', status: 'Active' });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     api.listUsers()
@@ -2905,9 +2912,107 @@ function AdminUsers() {
     }
   };
 
+  const openEditModal = (u: AdminUserRow) => {
+    setEditError('');
+    setEditingUser(u);
+    setEditForm({
+      name: u.name === '—' ? '' : u.name,
+      grade: u.grade === '—' ? '' : u.grade,
+      status: u.status || 'Active',
+    });
+  };
+
+  const handleEditSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingUser?.uid) return;
+
+    setIsSavingEdit(true);
+    setEditError('');
+    try {
+      const apiWithCrud = api as typeof api & {
+        updateUser?: (uid: string, payload: { displayName: string; grade: string; status: string }) => Promise<unknown>;
+      };
+
+      const payload = {
+        displayName: editForm.name.trim(),
+        grade: editForm.grade.trim(),
+        status: editForm.status,
+      };
+
+      if (typeof apiWithCrud.updateUser === 'function') {
+        await apiWithCrud.updateUser(editingUser.uid, payload);
+      } else {
+        const token = await auth.currentUser?.getIdToken();
+        const res = await fetch(`/api/users/${encodeURIComponent(editingUser.uid)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.error || `Failed to update user (${res.status})`);
+        }
+      }
+
+      setUsers(current => current.map(u => u.uid === editingUser.uid
+        ? {
+            ...u,
+            name: payload.displayName || u.email,
+            grade: payload.grade || '—',
+            status: payload.status,
+          }
+        : u));
+      setEditingUser(null);
+    } catch (error) {
+      console.error('Failed to update user:', error);
+      setEditError(error instanceof Error ? error.message : 'Unable to update user.');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleDeleteUser = async (u: AdminUserRow) => {
+    if (!u.uid) return;
+    const confirmed = window.confirm(`Delete ${u.name} (${u.email})?`);
+    if (!confirmed) return;
+
+    setDeletingUserId(u.uid);
+    try {
+      const apiWithCrud = api as typeof api & {
+        deleteUser?: (uid: string) => Promise<unknown>;
+      };
+
+      if (typeof apiWithCrud.deleteUser === 'function') {
+        await apiWithCrud.deleteUser(u.uid);
+      } else {
+        const token = await auth.currentUser?.getIdToken();
+        const res = await fetch(`/api/users/${encodeURIComponent(u.uid)}`, {
+          method: 'DELETE',
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data?.error || `Failed to delete user (${res.status})`);
+        }
+      }
+
+      setUsers(current => current.filter(item => item.uid !== u.uid));
+    } catch (error) {
+      console.error('Failed to delete user:', error);
+      alert(error instanceof Error ? error.message : 'Unable to delete user.');
+    } finally {
+      setDeletingUserId(null);
+    }
+  };
+
   const filtered = users.filter(u =>
     (filter === 'All' || u.role === filter) &&
-    u.name.toLowerCase().includes(search.toLowerCase())
+    (u.name.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase()))
   );
 
   return (
@@ -2944,7 +3049,7 @@ function AdminUsers() {
               <th className="px-5 py-4 font-bold text-left">GRADE</th>
               <th className="px-5 py-4 font-bold text-left">STATUS</th>
               <th className="px-5 py-4 font-bold text-left">JOINED</th>
-              <th className="px-5 py-4" />
+              <th className="px-5 py-4 text-right">ACTIONS</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {(isLoading || loadError || (!isLoading && filtered.length === 0)) && (
@@ -2954,8 +3059,8 @@ function AdminUsers() {
                   </td>
                 </tr>
               )}
-              {filtered.map((u, i) => (
-                <tr key={i} className="hover:bg-slate-50 group">
+              {filtered.map(u => (
+                <tr key={u.uid || u.email} className="hover:bg-slate-50 group">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${u.role === 'Admin' ? 'bg-blue-100 text-blue-700' : u.role === 'Teacher' ? 'bg-green-100 text-green-700' : 'bg-purple-100 text-purple-700'}`}>{u.name[0]}</div>
@@ -2984,9 +3089,25 @@ function AdminUsers() {
                   </td>
                   <td className="px-5 py-4 text-slate-500 text-xs">{u.joined}</td>
                   <td className="px-5 py-4 text-right">
-                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-400 hover:text-blue-600 transition-colors"><Edit3 className="w-4 h-4" /></button>
-                      <button className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                    <div className="flex items-center justify-end gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(u)}
+                        disabled={!u.uid}
+                        aria-label={`Edit ${u.name}`}
+                        className="p-1.5 rounded-lg hover:bg-blue-50 text-slate-500 hover:text-blue-600 disabled:opacity-40 transition-colors"
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { void handleDeleteUser(u); }}
+                        disabled={!u.uid || deletingUserId === u.uid}
+                        aria-label={`Delete ${u.name}`}
+                        className="p-1.5 rounded-lg hover:bg-red-50 text-slate-500 hover:text-red-600 disabled:opacity-40 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -2995,6 +3116,65 @@ function AdminUsers() {
           </table>
         </div>
       </div>
+
+      {editingUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleEditSubmit} className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Edit User</h2>
+              <button type="button" onClick={() => setEditingUser(null)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-500">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">{editingUser.email}</p>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Display Name</label>
+              <input
+                type="text"
+                value={editForm.name}
+                onChange={e => setEditForm(prev => ({ ...prev, name: e.target.value }))}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-blue-500"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Grade</label>
+              <input
+                type="text"
+                value={editForm.grade}
+                onChange={e => setEditForm(prev => ({ ...prev, grade: e.target.value }))}
+                placeholder="e.g. Grade 5"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+              <select
+                value={editForm.status}
+                onChange={e => setEditForm(prev => ({ ...prev, status: e.target.value }))}
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm outline-none focus:border-blue-500 bg-white"
+              >
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
+
+            {editError && <p role="alert" className="text-xs font-semibold text-red-600">{editError}</p>}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingUser(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Cancel
+              </button>
+              <button type="submit" disabled={isSavingEdit} className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-sm font-semibold text-white">
+                {isSavingEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
