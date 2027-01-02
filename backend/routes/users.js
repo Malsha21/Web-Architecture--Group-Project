@@ -133,4 +133,90 @@ router.patch('/:uid/role', requireAuth, requireRole('admin'), async (req, res, n
   }
 });
 
+router.patch('/:uid', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const { displayName, grade, status } = req.body || {};
+
+    const updatePayload = {};
+    if (typeof displayName === 'string') updatePayload.displayName = displayName.trim();
+    if (typeof grade === 'string') updatePayload.grade = grade.trim();
+    if (typeof status === 'string') updatePayload.status = status.trim();
+
+    if (Object.keys(updatePayload).length === 0) {
+      return res.status(400).json({ error: 'No valid fields provided to update.' });
+    }
+
+    await db.collection('users').doc(uid).set(updatePayload, { merge: true });
+
+    if (updatePayload.displayName) {
+      await auth.updateUser(uid, { displayName: updatePayload.displayName }).catch(() => {});
+    }
+    if (updatePayload.status) {
+      const disabled = updatePayload.status.toLowerCase() === 'inactive';
+      await auth.updateUser(uid, { disabled }).catch(() => {});
+    }
+
+    return res.json({ uid, ...updatePayload });
+  } catch (error) {
+    console.error('Failed to update user:', error);
+    return res.status(500).json({ error: 'Failed to update user.' });
+  }
+});
+
+router.delete('/:uid', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const { uid } = req.params;
+    await db.collection('users').doc(uid).delete();
+    await auth.deleteUser(uid).catch(() => {});
+    return res.json({ deleted: true, uid });
+  } catch (error) {
+    console.error('Failed to delete user:', error);
+    return res.status(500).json({ error: 'Failed to delete user.' });
+  }
+});
+
+router.patch('/:uid', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const { displayName, grade, status } = req.body || {};
+
+    const updatePayload = {};
+    if (typeof displayName === 'string') updatePayload.displayName = displayName.trim();
+    if (typeof grade === 'string') updatePayload.grade = grade.trim();
+    if (typeof status === 'string') updatePayload.status = status.trim();
+
+    if (Object.keys(updatePayload).length === 0) {
+      return res.status(400).json({ error: 'No valid fields provided to update.' });
+    }
+
+    await db.collection('users').doc(uid).set(updatePayload, { merge: true });
+
+    if (updatePayload.displayName) {
+      await auth.updateUser(uid, { displayName: updatePayload.displayName }).catch(() => {});
+    }
+    if (updatePayload.status) {
+      const disabled = updatePayload.status.toLowerCase() === 'inactive';
+      await auth.updateUser(uid, { disabled }).catch(() => {});
+    }
+
+    return res.json({ uid, ...updatePayload });
+  } catch (error) {
+    console.error('Failed to update user:', error);
+    return res.status(500).json({ error: 'Failed to update user.' });
+  }
+});
+
+router.delete('/:uid', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const { uid } = req.params;
+    await db.collection('users').doc(uid).delete();
+    await auth.deleteUser(uid).catch(() => {});
+    return res.json({ deleted: true, uid });
+  } catch (error) {
+    console.error('Failed to delete user:', error);
+    return res.status(500).json({ error: 'Failed to delete user.' });
+  }
+});
+
 export default router;

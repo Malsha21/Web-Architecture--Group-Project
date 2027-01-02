@@ -1,4 +1,4 @@
-import { auth } from '../firebase-admin.js';
+import { auth, db } from '../firebase-admin.js';
 
 export async function requireAuth(req, res, next) {
   const authorization = req.get('authorization') || '';
@@ -9,8 +9,15 @@ export async function requireAuth(req, res, next) {
   }
 
   try {
-    // firebaseAuth වෙනුවට අපි firebase-admin.js එකෙන් export කළ 'auth' නම මෙහි යොදා ඇත
-    req.user = await auth.verifyIdToken(token);
+    const decoded = await auth.verifyIdToken(token);
+    let role = decoded.role;
+
+    if (!role) {
+      const userDoc = await db.collection('users').doc(decoded.uid).get();
+      role = userDoc.data()?.role || '';
+    }
+
+    req.user = { ...decoded, role };
     return next();
   } catch (error) {
     console.error('Token verification failed:', error.code || error.message);
